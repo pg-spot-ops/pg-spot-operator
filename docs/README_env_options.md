@@ -17,6 +17,7 @@
 * **--persistent-vms / PERSISTENT_VMS** Run on normal / on-demand VMs instead of Spot. Default: false
 * **--config-dir / CONFIG_DIR** (Default: ~/.pg-spot-operator) Where the engine keeps its internal state / configuration
 * **--main-loop-interval-s / MAIN_LOOP_INTERVAL_S** (Default: 60)  Main loop sleep time. Reduce a bit to detect failures earlier / improve uptime
+* **--max-recreates / MAX_RECREATES** (Default: 0) Exit instead of creating another VM after this many successful create + provisioning cycles. 0 means unlimited.
 * **--verbose / VERBOSE** More chat
 
 ## Instance

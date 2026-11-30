@@ -804,7 +804,11 @@ def apply_short_life_time_instances_reordering(
     return filtered
 
 
-def ensure_vm(m: InstanceManifest) -> tuple[bool, str, str]:
+def ensure_vm(
+    m: InstanceManifest,
+    max_recreates: int = 0,
+    successful_recreates: int = 0,
+) -> tuple[bool, str, str]:
     """Make sure we have a VM
     Returns True if a VM was created / recreated + Provider ID + primary connect IP
     """
@@ -877,6 +881,19 @@ def ensure_vm(m: InstanceManifest) -> tuple[bool, str, str]:
             m.region,
         )
         cmdb.mark_any_active_vms_as_deleted(str(m.uuid))
+
+    if (
+        max_recreates
+        and not backing_instances
+        and successful_recreates >= max_recreates
+        and cmdb.get_latest_vm_by_uuid(m.uuid, alive_only=False)
+    ):
+        logger.error(
+            "Maximum successful VM recreations reached (%s), exiting instead of recreating instance '%s'",
+            max_recreates,
+            m.instance_name,
+        )
+        exit(1)
 
     resolved_instance_types = preprocess_ensure_vm_action(
         m, backing_instances[0] if backing_instances else None
@@ -1428,6 +1445,7 @@ def do_main_loop(
     cli_user_manifest_path: str = "",
     cli_vault_password_file: str = "",
     cli_main_loop_interval_s: int = 60,
+    cli_max_recreates: int = 0,
     cli_destroy_file_base_path: str = "",
     cli_resume: bool = False,
     cli_teardown: bool = False,
@@ -1449,6 +1467,8 @@ def do_main_loop(
     first_loop = True
     loops = 0
     start_time = time.time()
+    successful_recreates = 0
+    pending_recreate_provider_id = ""
 
     while True:
         loops += 1
@@ -1583,6 +1603,8 @@ def do_main_loop(
                 ensure_s3_backup_bucket(m)
 
             vm_created_recreated = False
+            vm_cloud_created = False
+            vm_provider_id = ""
             vm_ip: str = ""
             if m.vm.host and m.vm.login_user:
                 logger.info(
@@ -1598,7 +1620,21 @@ def do_main_loop(
                         raise Exception("Could not SSH connect to --vm-host")
                     logger.info("SSH connect OK")
             else:
-                vm_created_recreated, vm_provider_id, vm_ip = ensure_vm(m)
+                had_previous_vm = bool(
+                    cli_max_recreates
+                    and cmdb.get_latest_vm_by_uuid(m.uuid, alive_only=False)
+                )
+                if cli_max_recreates:
+                    vm_created_recreated, vm_provider_id, vm_ip = ensure_vm(
+                        m,
+                        max_recreates=cli_max_recreates,
+                        successful_recreates=successful_recreates,
+                    )
+                else:
+                    vm_created_recreated, vm_provider_id, vm_ip = ensure_vm(m)
+                vm_cloud_created = vm_created_recreated
+                if vm_cloud_created and had_previous_vm:
+                    pending_recreate_provider_id = vm_provider_id
                 if vm_created_recreated and not cli_dry_run:
                     # Wait until SSH reachable so that first Ansible Postgres loop succeeds
                     check_ssh_ping_ok(
@@ -1672,6 +1708,12 @@ def do_main_loop(
                             )
 
                     cmdb.mark_manifest_snapshot_as_succeeded(m)
+                    if (
+                        pending_recreate_provider_id
+                        and pending_recreate_provider_id == vm_provider_id
+                    ):
+                        successful_recreates += 1
+                        pending_recreate_provider_id = ""
                 else:
                     if not m.primary_instance_name:
                         logger.info(
@@ -1687,6 +1729,13 @@ def do_main_loop(
                         )
 
                     run_action(constants.ACTION_INSTANCE_SETUP, m)
+
+                    if (
+                        pending_recreate_provider_id
+                        and pending_recreate_provider_id == vm_provider_id
+                    ):
+                        successful_recreates += 1
+                        pending_recreate_provider_id = ""
 
                     write_connstr_to_s3_if_bucket_set(m)
 
