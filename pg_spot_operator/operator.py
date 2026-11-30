@@ -53,6 +53,7 @@ from pg_spot_operator.constants import (
     DEFAULT_CONFIG_DIR,
     DEFAULT_INSTANCE_SELECTION_STRATEGY,
     MF_SEC_VM_STORAGE_TYPE_LOCAL,
+    MF_SEC_VM_STORAGE_TYPE_NETWORK,
     SPOT_OPERATOR_EXPIRES_TAG,
 )
 from pg_spot_operator.instance_type_selection import InstanceTypeSelection
@@ -1589,7 +1590,9 @@ def do_main_loop(
                 raise UserExit()
 
             if (
-                prev_success_manifest and not m.vm.host
+                prev_success_manifest
+                and not m.vm.host
+                and m.vm.storage_type == MF_SEC_VM_STORAGE_TYPE_NETWORK
             ):  # HW reqs might have changed so that need to
                 drop_old_instance_if_main_hw_reqs_changed(m, dry_run)
 

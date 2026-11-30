@@ -260,6 +260,117 @@ def test_vm_only_runs_install_os_extra_packages_if_set(monkeypatch):
     assert actions_called == [constants.ACTION_INSTALL_OS_EXTRA_PACKAGES]
 
 
+@pytest.mark.parametrize(
+    ("storage_type", "expected_calls"),
+    [
+        (constants.MF_SEC_VM_STORAGE_TYPE_LOCAL, 0),
+        (constants.MF_SEC_VM_STORAGE_TYPE_NETWORK, 1),
+    ],
+)
+def test_main_hw_change_check_only_runs_with_persistent_volumes(
+    monkeypatch, storage_type, expected_calls
+):
+    m = manifests.load_manifest_from_string(TEST_MANIFEST)
+    m.vm.storage_type = storage_type
+    m.vm_only = True
+    m.no_mount_disks = True
+    m.expiration_date = ""
+    previous_manifest = manifests.load_manifest_from_string(TEST_MANIFEST)
+
+    def mock_register(destroy_base_path, manifest):
+        manifest.uuid = "mock-uuid"
+        manifest.manifest_snapshot_id = 1
+        return None
+
+    drop_calls = 0
+
+    def mock_drop(manifest, dry_run):
+        nonlocal drop_calls
+        drop_calls += 1
+        return False
+
+    monkeypatch.setattr(
+        operator, "register_or_update_manifest_in_cmdb", mock_register
+    )
+    monkeypatch.setattr(
+        operator, "decrypt_and_set_aws_secrets_if_any", lambda manifest: None
+    )
+    monkeypatch.setattr(
+        operator.cmdb,
+        "get_last_successful_manifest_if_any",
+        lambda uuid: previous_manifest,
+    )
+    monkeypatch.setattr(
+        operator.cmdb,
+        "is_instance_ignore_listed",
+        lambda name: False,
+    )
+    monkeypatch.setattr(
+        operator,
+        "check_for_explicit_tag_signalled_expiration_date",
+        lambda manifest: "",
+    )
+    monkeypatch.setattr(
+        operator, "drop_old_instance_if_main_hw_reqs_changed", mock_drop
+    )
+    monkeypatch.setattr(
+        operator,
+        "ensure_vm",
+        lambda manifest: (False, "mock-provider-id", "127.0.0.1"),
+    )
+    monkeypatch.setattr(
+        operator,
+        "check_setup_completed_marker_file_exists",
+        lambda *args: True,
+    )
+    monkeypatch.setattr(
+        operator, "check_ssh_ping_ok", lambda *args, **kwargs: True
+    )
+    monkeypatch.setattr(operator, "get_ssh_connstr", lambda manifest: "")
+
+    with pytest.raises(SystemExit) as exc_info:
+        operator.do_main_loop(cli_dry_run=True, cli_env_manifest=m)
+
+    assert exc_info.value.code == 0
+    assert drop_calls == expected_calls
+
+
+def test_main_hw_change_drops_vm_in_vm_only_mode(monkeypatch):
+    m = manifests.load_manifest_from_string(TEST_MANIFEST)
+    m.vm.storage_type = constants.MF_SEC_VM_STORAGE_TYPE_NETWORK
+    m.vm_only = True
+    backing_instance = {
+        "InstanceId": "old-provider-id",
+        "InstanceType": "m7g.large",
+    }
+    terminated: list[tuple[str, list[str]]] = []
+
+    monkeypatch.setattr(
+        operator,
+        "get_backing_vms_for_instances_if_any",
+        lambda region, name: [backing_instance],
+    )
+    monkeypatch.setattr(
+        operator,
+        "resolve_instance_type_info",
+        lambda instance_type, region: InstanceTypeInfo(
+            instance_type=instance_type,
+            region=region,
+            arch="arm",
+            cpu=1,
+        ),
+    )
+    monkeypatch.setattr(
+        operator,
+        "terminate_instances_in_region",
+        lambda region, instance_ids: terminated.append((region, instance_ids)),
+    )
+    monkeypatch.setattr(operator.time, "sleep", lambda seconds: None)
+
+    assert operator.drop_old_instance_if_main_hw_reqs_changed(m)
+    assert terminated == [(m.region, ["old-provider-id"])]
+
+
 def test_ensure_vm_exits_before_recreating_at_limit(monkeypatch):
     m: manifests.InstanceManifest = manifests.load_manifest_from_string(
         TEST_MANIFEST
