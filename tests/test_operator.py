@@ -1,4 +1,5 @@
 import logging
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -257,3 +258,123 @@ def test_vm_only_runs_install_os_extra_packages_if_set(monkeypatch):
         operator.do_main_loop(cli_dry_run=True, cli_env_manifest=m)
     assert exc_info.value.code == 0
     assert actions_called == [constants.ACTION_INSTALL_OS_EXTRA_PACKAGES]
+
+
+def test_ensure_vm_exits_before_recreating_at_limit(monkeypatch):
+    m: manifests.InstanceManifest = manifests.load_manifest_from_string(
+        TEST_MANIFEST
+    )
+    m.uuid = "mock-uuid"
+    previous_vm = SimpleNamespace(
+        deleted_on=None,
+        provider_id="old-provider-id",
+        login_user="ubuntu",
+        ip_public="192.0.2.1",
+        ip_private="10.0.0.1",
+        sku="m7g.large",
+    )
+
+    monkeypatch.setattr(
+        operator.cmdb,
+        "get_latest_vm_by_uuid",
+        lambda *args, **kwargs: previous_vm,
+    )
+    monkeypatch.setattr(
+        operator, "check_ssh_ping_ok", lambda *args, **kwargs: False
+    )
+    monkeypatch.setattr(
+        operator, "get_backing_vms_for_instances_if_any", lambda *args: []
+    )
+    monkeypatch.setattr(
+        operator.cmdb, "mark_any_active_vms_as_deleted", lambda *args: None
+    )
+    monkeypatch.setattr(
+        operator,
+        "preprocess_ensure_vm_action",
+        lambda *args: pytest.fail("VM recreation should not start"),
+    )
+
+    with pytest.raises(SystemExit) as exc_info:
+        operator.ensure_vm(m, max_recreates=1, successful_recreates=1)
+
+    assert exc_info.value.code == 1
+
+
+def test_recreate_is_counted_only_after_provisioning_succeeds(monkeypatch):
+    m: manifests.InstanceManifest = manifests.load_manifest_from_string(
+        TEST_MANIFEST
+    )
+    m.expiration_date = ""
+
+    def mock_register(destroy_base_path, manifest):
+        manifest.uuid = "mock-uuid"
+        manifest.manifest_snapshot_id = 1
+        return None
+
+    ensure_counts: list[int] = []
+    action_calls = 0
+
+    def mock_ensure_vm(
+        manifest,
+        max_recreates=0,
+        successful_recreates=0,
+    ):
+        ensure_counts.append(successful_recreates)
+        if len(ensure_counts) == 1:
+            return True, "new-provider-id", "192.0.2.2"
+        if len(ensure_counts) == 2:
+            return False, "new-provider-id", "192.0.2.2"
+        raise SystemExit(1)
+
+    def mock_run_action(action, manifest):
+        nonlocal action_calls
+        action_calls += 1
+        if action_calls == 1:
+            raise Exception("provisioning failed")
+        return True, {}
+
+    monkeypatch.setattr(
+        operator, "register_or_update_manifest_in_cmdb", mock_register
+    )
+    monkeypatch.setattr(
+        operator, "decrypt_and_set_aws_secrets_if_any", lambda manifest: None
+    )
+    monkeypatch.setattr(
+        operator.cmdb,
+        "get_last_successful_manifest_if_any",
+        lambda uuid: None,
+    )
+    monkeypatch.setattr(
+        operator.cmdb,
+        "get_latest_vm_by_uuid",
+        lambda *args, **kwargs: object(),
+    )
+    monkeypatch.setattr(
+        operator.cmdb,
+        "is_instance_ignore_listed",
+        lambda name: False,
+    )
+    monkeypatch.setattr(operator, "ensure_vm", mock_ensure_vm)
+    monkeypatch.setattr(
+        operator,
+        "check_setup_completed_marker_file_exists",
+        lambda *args: False,
+    )
+    monkeypatch.setattr(
+        operator, "check_ssh_ping_ok", lambda *args, **kwargs: True
+    )
+    monkeypatch.setattr(operator, "run_action", mock_run_action)
+    monkeypatch.setattr(
+        operator, "write_connstr_to_s3_if_bucket_set", lambda manifest: None
+    )
+    monkeypatch.setattr(operator.time, "sleep", lambda seconds: None)
+
+    with pytest.raises(SystemExit) as exc_info:
+        operator.do_main_loop(
+            cli_env_manifest=m,
+            cli_max_recreates=1,
+        )
+
+    assert exc_info.value.code == 1
+    assert ensure_counts == [0, 0, 1]
+    assert action_calls == 2

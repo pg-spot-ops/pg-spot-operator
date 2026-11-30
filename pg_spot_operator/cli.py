@@ -104,6 +104,9 @@ class ArgumentParser(Tap):
         os.getenv("MAIN_LOOP_INTERVAL_S")
         or 60  # Increase if causing too many calls to the cloud API
     )
+    max_recreates: int = int(
+        os.getenv("MAX_RECREATES", "0")
+    )  # Maximum successful VM recreations before exiting. 0 means unlimited
     config_dir: str = os.getenv(
         "CONFIG_DIR", "~/.pg-spot-operator"
     )  # For internal state keeping
@@ -511,6 +514,10 @@ def need_ssh_access(a: ArgumentParser) -> bool:
 
 def check_cli_args_valid(args: ArgumentParser):
     fixed_vm = bool(args.vm_login_user and args.vm_host)
+
+    if args.max_recreates < 0:
+        logger.error("--max-recreates must be non-negative")
+        exit(1)
 
     if args.tuning_profile and args.tuning_profile not in TUNING_PROFILES:
         logger.error(
@@ -1672,6 +1679,7 @@ def main():  # pragma: no cover
         cli_vault_password_file=args.vault_password_file,
         cli_user_manifest_path=args.manifest_path,
         cli_main_loop_interval_s=args.main_loop_interval_s,
+        cli_max_recreates=args.max_recreates,
         cli_destroy_file_base_path=args.destroy_file_base_path,
         cli_resume=args.resume,
         cli_teardown=args.teardown,
