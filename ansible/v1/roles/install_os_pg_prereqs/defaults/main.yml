@@ -1,6 +1,6 @@
 ---
 postgres:
-  version: 18
+  version: 19
 packages_general:
 #  - python3-pip
 #  - curl

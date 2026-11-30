@@ -109,6 +109,7 @@ def test_fill_in_defaults():
     assert m
     m.fill_in_defaults()
     assert m.expiration_date and " " not in m.expiration_date
+    assert m.postgres.version == 19
 
 
 def test_decrypt_vault_secrets():

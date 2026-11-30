@@ -38,6 +38,7 @@ from pg_spot_operator.constants import (
     BACKUP_TYPE_NONE,
     CLOUD_UNKNOWN,
     CONNSTR_FORMAT_AUTO,
+    DEFAULT_POSTGRES_MAJOR_VER,
     DEFAULT_SSH_PUBKEY_PATH,
     DEFAULT_VM_LOGIN_USER,
     MF_SEC_VM_STORAGE_TYPE_LOCAL,
@@ -174,7 +175,9 @@ class ArgumentParser(Tap):
     primary_instance_name: str = os.getenv(
         "PRIMARY_INSTANCE_NAME", ""
     )  # Build a replica for --instance-name
-    postgres_version: int = int(os.getenv("POSTGRES_VERSION", "18"))
+    postgres_version: int = int(
+        os.getenv("POSTGRES_VERSION", str(DEFAULT_POSTGRES_MAJOR_VER))
+    )
     instance_types: str = os.getenv(
         "INSTANCE_TYPES", ""
     )  # i3.xlarge,i3.2xlarge
@@ -240,7 +243,7 @@ class ArgumentParser(Tap):
     admin_is_superuser: str = os.getenv("ADMIN_IS_SUPERUSER", "false")
     os_extra_packages: str = os.getenv(
         "OS_EXTRA_PACKAGES", ""
-    )  # Comma separated, e.g. postgresql-18-postgis-3,postgresql-18-pgrouting
+    )  # Comma separated, e.g. postgresql-19-postgis-3,postgresql-19-pgrouting
     shared_preload_libraries: str = os.getenv(
         "SHARED_PRELOAD_LIBRARIES", "pg_stat_statements,auth_delay"
     )  # Comma separated
