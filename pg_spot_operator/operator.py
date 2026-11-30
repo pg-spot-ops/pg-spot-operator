@@ -351,10 +351,9 @@ def display_connect_strings(m: InstanceManifest):
 
     if m.monitoring.grafana.enabled:
         vm = cmdb.get_latest_vm_by_uuid(m.uuid)
-        primary_ip = "localhost"
-        if vm and m.monitoring.grafana.externally_accessible:
-            primary_ip = vm.ip_public or vm.ip_private
-        grafana_url = f"{m.monitoring.grafana.protocol}://{primary_ip}:3000/"
+        public_ip = vm.ip_public if vm else m.vm.host
+        grafana_host = public_ip or "localhost"
+        grafana_url = f"{m.monitoring.grafana.protocol}://{grafana_host}:3000/"
         logger.info("*** GRAFANA URL *** - '%s'", grafana_url)
 
 

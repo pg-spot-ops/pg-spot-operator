@@ -411,6 +411,33 @@ def test_ensure_vm_exits_before_recreating_at_limit(monkeypatch):
     assert exc_info.value.code == 1
 
 
+def test_display_connect_strings_uses_grafana_public_ip(monkeypatch, caplog):
+    m: manifests.InstanceManifest = manifests.load_manifest_from_string(
+        TEST_MANIFEST
+    )
+    m.uuid = "mock-uuid"
+    m.monitoring.grafana.enabled = True
+    m.monitoring.grafana.externally_accessible = False
+    monkeypatch.setattr(
+        operator.cmdb,
+        "get_instance_connect_strings",
+        lambda manifest: ("", ""),
+    )
+    monkeypatch.setattr(operator, "get_ssh_connstr", lambda manifest: "")
+    monkeypatch.setattr(
+        operator.cmdb,
+        "get_latest_vm_by_uuid",
+        lambda instance_uuid: SimpleNamespace(
+            ip_public="192.0.2.1", ip_private="10.0.0.1"
+        ),
+    )
+
+    caplog.set_level(logging.INFO, logger=operator.__name__)
+    operator.display_connect_strings(m)
+
+    assert "*** GRAFANA URL *** - 'https://192.0.2.1:3000/'" in caplog.messages
+
+
 def test_recreate_is_counted_only_after_provisioning_succeeds(monkeypatch):
     m: manifests.InstanceManifest = manifests.load_manifest_from_string(
         TEST_MANIFEST
