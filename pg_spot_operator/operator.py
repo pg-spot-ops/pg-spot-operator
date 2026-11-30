@@ -631,7 +631,7 @@ def apply_postgres_config_tuning_to_manifest(
                 "%s tuned config parameters will be added to postgresql.conf",
                 len(tuned_config_params),
             )
-            logger.debug("Tuned config params: %s", tuned_config_params)
+            logger.info("Tuned config params: %s", tuned_config_params)
             merged_config_lines = (
                 merge_user_and_tuned_non_conflicting_config_params(
                     tuned_config_params,

@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 import yaml
 
@@ -7,6 +9,7 @@ from pg_spot_operator.operator import (
     apply_short_life_time_instances_reordering,
     does_instance_type_fit_manifest_hw_reqs,
 )
+from pg_spot_operator.pgtuner import TuningInput
 from tests.test_manifests import TEST_MANIFEST
 
 
@@ -113,6 +116,37 @@ def test_does_instance_type_info_fits_manifest_hw_reqs():
 
 def test_action_install_os_pg_prereqs_constant():
     assert constants.ACTION_INSTALL_OS_PG_PREREQS == "install_os_pg_prereqs"
+
+
+def test_tuned_config_params_are_logged_at_info(monkeypatch, caplog):
+    manifest = manifests.load_manifest_from_string(TEST_MANIFEST)
+    tuning_input = TuningInput(16, 8192, 2, "local", "ssd")
+    monkeypatch.setattr(
+        operator,
+        "get_tuning_inputs_from_manifest_hw_reqs",
+        lambda m: tuning_input,
+    )
+    monkeypatch.setattr(
+        operator,
+        "get_tuning_inputs_from_real_instance_info_if_present",
+        lambda m: None,
+    )
+    tuned_config = {
+        "shared_buffers": "2048MB",
+        "max_connections": 100,
+    }
+    monkeypatch.setattr(
+        operator,
+        "apply_postgres_tuning",
+        lambda tuning, profile: tuned_config,
+    )
+    caplog.set_level(logging.INFO, logger=operator.__name__)
+
+    operator.apply_postgres_config_tuning_to_manifest(
+        constants.ACTION_INSTANCE_SETUP, manifest
+    )
+
+    assert f"Tuned config params: {tuned_config}" in caplog.messages
 
 
 def test_action_install_os_extra_packages_constant():
