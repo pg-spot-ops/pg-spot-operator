@@ -2,6 +2,7 @@
 - name: Enable unattended security upgrades using role default settings
   ansible.builtin.include_role:
     name: debops.debops.unattended_upgrades
+  when: os.unattended_security_upgrades | d(true) | bool
   vars:
     unattended_upgrades__enabled: "{{ os.unattended_security_upgrades | d(true) | bool }}"
     unattended_upgrades__periodic: "{{ os.unattended_security_upgrades | d(true) | bool }}"

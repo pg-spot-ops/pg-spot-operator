@@ -150,6 +150,9 @@ class ArgumentParser(Tap):
     no_mount_disks: bool = str_to_bool(
         os.getenv("NO_MOUNT_DISKS", "false")
     )  # Skip data disks mounting via Ansible. Relevant only is --vm-only set
+    no_unattended_upgrades: bool = str_to_bool(
+        os.getenv("NO_UNATTENDED_UPGRADES", "false")
+    )  # Skip the unattended-upgrades Ansible setup. Sets os.unattended_security_upgrades=false
     persistent_vms: bool = str_to_bool(
         os.getenv("PERSISTENT_VMS", "false")
     )  # Use persistent VMs instead of Spot
@@ -451,6 +454,8 @@ def compile_manifest_from_cmdline_params(
         m.postgres.extensions = args.extensions.strip().split(",")
     if args.os_extra_packages:
         m.os.extra_packages = args.os_extra_packages.strip().split(",")
+    if args.no_unattended_upgrades:
+        m.os.unattended_security_upgrades = False
 
     if args.backup_s3_bucket:
         m.backup.type = "pgbackrest"
