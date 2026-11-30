@@ -5,7 +5,7 @@
     ansible.builtin.include_role:
       name: prometheus.prometheus.prometheus
     vars:
-      prometheus_version: 3.9.1
+      prometheus_version: 3.16.0
       prometheus_web_listen_address: "{{ '0.0.0.0:9090' if monitoring.prometheus_node_exporter.externally_accessible|d(False) else 'localhost:9090'  }}"
       prometheus_targets:
         node:
@@ -17,7 +17,7 @@
     ansible.builtin.include_role:
       name: prometheus.prometheus.node_exporter
     vars:
-      node_exporter_version: 1.10.2
+      node_exporter_version: 1.13.1
       node_exporter_web_listen_address: "{{ '0.0.0.0:9100' if monitoring.prometheus_node_exporter.externally_accessible|d(False) else 'localhost:9100'  }}"
       node_exporter_web_disable_exporter_metrics: true
       # Description of collectors: https://github.com/prometheus/node_exporter?tab=readme-ov-file#node-exporter
@@ -65,7 +65,7 @@
 
   - name: Install Grafana
     ansible.builtin.apt:
-      name: grafana
+      name: grafana=12.4.16
       state: present
       update_cache: true
 
@@ -145,9 +145,9 @@
 
 - block:
     # pgwatch setup
-  - name: Install pgwatch from PGDG APT repo
+  - name: Install pgwatch
     ansible.builtin.apt:
-      name: pgwatch
+      deb: "https://github.com/cybertec-postgresql/pgwatch/releases/download/v6.2.0/pgwatch_Linux_{{ 'arm64' if ansible_architecture == 'aarch64' else 'x86_64' }}.deb"
       state: present
 
   - name: Ensure /etc/pgwatch
