@@ -1605,7 +1605,7 @@ def do_main_loop(
                         m.vm.login_user,
                         vm_ip,
                         m.ansible.private_key,
-                        max_wait_seconds=30,
+                        max_wait_seconds=45,
                     )
             if not vm_created_recreated or m.vm.host:
                 if not check_setup_completed_marker_file_exists(
