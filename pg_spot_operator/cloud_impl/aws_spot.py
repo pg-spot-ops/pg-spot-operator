@@ -522,6 +522,29 @@ def attach_pricing_info_to_instance_type_info(
     return instance_types
 
 
+def filter_instance_types_by_min_savings_pct(
+    instance_types: list[InstanceTypeInfo], min_savings_pct: float
+) -> list[InstanceTypeInfo]:
+    if not min_savings_pct:
+        return instance_types
+
+    return [
+        instance_type
+        for instance_type in instance_types
+        if instance_type.monthly_spot_price
+        and instance_type.monthly_ondemand_price
+        and (
+            100
+            * (
+                instance_type.monthly_ondemand_price
+                - instance_type.monthly_spot_price
+            )
+            / instance_type.monthly_ondemand_price
+        )
+        >= min_savings_pct
+    ]
+
+
 def resolve_hardware_requirements_to_instance_types(
     all_instances: list[InstanceTypeInfo],
     region: str,
@@ -543,6 +566,7 @@ def resolve_hardware_requirements_to_instance_types(
     instance_selection_strategy: str = "cheapest",
     instance_family: str = "",
     max_price: float = 0,
+    min_savings_pct: float = 0,
 ) -> list[InstanceTypeInfo]:
     """Returns a price-sorted list"""
     if not all_instances:
@@ -716,6 +740,28 @@ def resolve_hardware_requirements_to_instance_types(
     if not qualified_instances_with_price_info:
         return []
 
+    if min_savings_pct:
+        qualified_instances_with_price_info = (
+            attach_pricing_info_to_instance_type_info(
+                qualified_instances_with_price_info
+            )
+        )
+        skus_before_savings_filter = len(qualified_instances_with_price_info)
+        qualified_instances_with_price_info = (
+            filter_instance_types_by_min_savings_pct(
+                qualified_instances_with_price_info, min_savings_pct
+            )
+        )
+        skus_after_savings_filter = len(qualified_instances_with_price_info)
+        if skus_before_savings_filter - skus_after_savings_filter:
+            logger.info(
+                "%s SKUs removed due to minimum Spot savings filter of %s%%",
+                skus_before_savings_filter - skus_after_savings_filter,
+                min_savings_pct,
+            )
+        if not qualified_instances_with_price_info:
+            return []
+
     instance_selection_strategy_cls = (
         InstanceTypeSelection.get_selection_strategy(
             instance_selection_strategy
@@ -732,13 +778,12 @@ def resolve_hardware_requirements_to_instance_types(
     if not strategy_sorted_instance_types:
         raise Exception("Should not happen")
 
-    strategy_sorted_instance_types_with_pricing = (
-        attach_pricing_info_to_instance_type_info(
-            strategy_sorted_instance_types
-        )
-    )
+    if min_savings_pct:
+        return strategy_sorted_instance_types[:max_skus_to_get]
 
-    return strategy_sorted_instance_types_with_pricing[:max_skus_to_get]
+    return attach_pricing_info_to_instance_type_info(
+        strategy_sorted_instance_types
+    )[:max_skus_to_get]
 
 
 @timed_cache(seconds=30)

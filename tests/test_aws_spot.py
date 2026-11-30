@@ -20,7 +20,9 @@ from pg_spot_operator.cloud_impl.aws_spot import (
     get_eviction_rate_brackets_from_public_eviction_info,
     extract_instance_type_eviction_rates_from_public_eviction_info,
     attach_pricing_info_to_instance_type_info,
+    filter_instance_types_by_min_savings_pct,
 )
+from pg_spot_operator.cloud_impl.cloud_structs import InstanceTypeInfo
 from pg_spot_operator.constants import (
     MF_SEC_VM_STORAGE_TYPE_LOCAL,
     CPU_ARCH_X86,
@@ -610,6 +612,36 @@ def test_filter_instances():
 
     filtered_ram = filter_instance_types_by_hw_req(iti, ram_min=1, ram_max=4)
     assert len(filtered_ram) == 2
+
+
+def test_filter_instances_by_min_savings_pct():
+    instances = [
+        InstanceTypeInfo(
+            instance_type="discounted",
+            arch=CPU_ARCH_X86,
+            region="eu-north-1",
+            monthly_spot_price=40,
+            monthly_ondemand_price=100,
+        ),
+        InstanceTypeInfo(
+            instance_type="boundary",
+            arch=CPU_ARCH_X86,
+            region="eu-north-1",
+            monthly_spot_price=50,
+            monthly_ondemand_price=100,
+        ),
+        InstanceTypeInfo(
+            instance_type="missing-pricing",
+            arch=CPU_ARCH_X86,
+            region="eu-north-1",
+            monthly_spot_price=1,
+        ),
+    ]
+
+    filtered = filter_instance_types_by_min_savings_pct(instances, 50)
+
+    assert [x.instance_type for x in filtered] == ["discounted", "boundary"]
+    assert filter_instance_types_by_min_savings_pct(instances, 0) == instances
 
 
 def test_get_avg_spot_price_from_pricing_history_data_by_sku_and_az():

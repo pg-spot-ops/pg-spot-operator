@@ -187,6 +187,9 @@ class ArgumentParser(Tap):
     )  # Exact region or also a Regex in price check mode
     zone: str = os.getenv("ZONE", "")
     max_price: float = float(os.getenv("MAX_PRICE", "0"))  # Max hourly price
+    min_savings_pct: float = float(
+        os.getenv("MIN_SAVINGS_PCT", "0")
+    )  # Minimum Spot discount percentage
     cpu_min: int = int(os.getenv("CPU_MIN", "0"))
     cpu_max: int = int(os.getenv("CPU_MAX", "0"))
     allow_burstable: bool = str_to_bool(
@@ -381,6 +384,7 @@ def compile_manifest_from_cmdline_params(
     m.no_mount_disks = args.no_mount_disks
     m.vm.cpu_arch = args.cpu_arch
     m.vm.max_price = args.max_price
+    m.vm.min_savings_pct = args.min_savings_pct
     m.vm.cpu_min = args.cpu_min
     m.vm.cpu_max = args.cpu_max
     m.vm.allow_burstable = args.allow_burstable
@@ -707,6 +711,11 @@ def check_cli_args_valid(args: ArgumentParser):
             "Invalid --selection-strategy input",
         )
         list_strategies_and_exit()
+        exit(1)
+    if not (0 <= args.min_savings_pct <= 100):
+        logger.error(
+            "Invalid --min-savings-pct input, expecting a value between 0 and 100",
+        )
         exit(1)
     if (args.stop or args.resume or args.teardown) and not args.region:
         args.region = "auto"

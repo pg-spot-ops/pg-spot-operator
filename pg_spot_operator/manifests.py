@@ -83,6 +83,7 @@ class SectionVm(BaseModel):
     persistent_vms: bool = False
     detailed_monitoring: bool = False  # Has extra cost
     max_price: float = 0  # Hourly
+    min_savings_pct: float = 0
     cpu_min: int = 0
     cpu_max: int = 0
     ram_min: int = 0
@@ -120,6 +121,12 @@ class SectionVm(BaseModel):
     def check_stripe_size_kb(self) -> Self:
         if not (4 <= self.stripe_size_kb <= 4096):
             raise ValueError("stripe_size_kb must be in range 4-4096")
+        return self
+
+    @model_validator(mode="after")
+    def check_min_savings_pct(self) -> Self:
+        if not (0 <= self.min_savings_pct <= 100):
+            raise ValueError("min_savings_pct must be in range 0-100")
         return self
 
 

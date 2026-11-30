@@ -71,6 +71,7 @@
 * **--instance-family / INSTANCE_FAMILY** Regex. e.g. 'r(6|7)'
 * **--cpu-arch / CPU_ARCH** arm / intel / amd / x86
 * **--max-price / MAX_PRICE** Maximum hourly price cap to select / launch VMs
+* **--min-savings-pct / MIN_SAVINGS_PCT** Minimum Spot discount percentage required to select / list VMs. Default: 0
 * **--stripes / STRIPES** 1-28 stripe volumes allowed. Default 1 i.e. no striping
 * **--stripe-size-kb / STRIPE_SIZE_KB** 4-4096 KB range. Default 64
 

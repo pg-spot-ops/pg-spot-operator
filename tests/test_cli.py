@@ -1,4 +1,8 @@
-from pg_spot_operator.cli import str_to_bool, str_boolean_false_to_empty_string
+from pg_spot_operator.cli import (
+    ArgumentParser,
+    str_boolean_false_to_empty_string,
+    str_to_bool,
+)
 
 # from pg_spot_operator.cli import (
 #     ArgumentParser,
@@ -34,3 +38,11 @@ def test_str_to_bool():
 def test_str_boolean_false_to_empty_string():
     assert str_boolean_false_to_empty_string("no") == ""
     assert str_boolean_false_to_empty_string("True") == "True"
+
+
+def test_min_savings_pct_argument():
+    args = ArgumentParser(underscores_to_dashes=True).parse_args(
+        ["--min-savings-pct", "65"]
+    )
+
+    assert args.min_savings_pct == 65

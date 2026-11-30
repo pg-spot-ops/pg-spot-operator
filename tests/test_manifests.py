@@ -1,5 +1,7 @@
 import tempfile
 
+import pytest
+
 from pg_spot_operator import manifests
 
 TEST_MANIFEST = """
@@ -100,6 +102,29 @@ def test_parse_manifest():
     assert m.is_expired()
     m.expiration_date = "2099-01-01"
     assert not m.is_expired()
+
+
+def test_parse_manifest_min_savings_pct():
+    manifest = f"""
+api_version: v1
+kind: pg_spot_operator_instance
+cloud: aws
+region: eu-west-1
+instance_name: hello
+vm:
+  min_savings_pct: 65
+"""
+
+    m = manifests.load_manifest_from_string(manifest)
+
+    assert m.vm.min_savings_pct == 65
+    with pytest.raises(ValueError):
+        manifests.InstanceManifest(
+            **{
+                **m.model_dump(),
+                "vm": {**m.vm.model_dump(), "min_savings_pct": 101},
+            }
+        )
 
 
 def test_fill_in_defaults():
