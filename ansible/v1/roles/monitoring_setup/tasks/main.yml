@@ -36,7 +36,9 @@
         - time
         - vmstat
 
-  when: monitoring.prometheus_node_exporter.enabled | d(False) or monitoring.pgwatch.enabled | d(False)
+  when:
+    - (monitoring.prometheus_node_exporter.enabled | d(false) | bool)
+      or (monitoring.pgwatch.enabled | d(false) | bool)
 
 - block:
 
@@ -50,21 +52,22 @@
       - apt-transport-https
       - wget
 
-  - name: Import the GPG key
-    ansible.builtin.get_url:
-      url: https://apt.grafana.com/gpg.key
-      dest: /etc/apt/trusted.gpg.d/grafana.asc
-
   - name: Add the repository for stable releases
-    ansible.builtin.apt_repository:
-      repo: "deb [signed-by=/etc/apt/trusted.gpg.d/grafana.asc] https://apt.grafana.com stable main"
-      filename: grafana
+    ansible.builtin.deb822_repository:
+      name: grafana
+      types: deb
+      uris: https://apt.grafana.com
+      suites: stable
+      components: main
+      signed_by: https://apt.grafana.com/gpg.key
       state: present
+      install_python_debian: true
 
   - name: Install Grafana
     ansible.builtin.apt:
       name: grafana
       state: present
+      update_cache: true
 
   - name: Create a default prometheus datasource
     ansible.builtin.copy:
@@ -138,7 +141,7 @@
   - name: Ensure Grafana started
     ansible.builtin.service: name=grafana-server state=restarted enabled=true
 
-  when: monitoring.grafana.enabled | d(False)
+  when: monitoring.grafana.enabled | d(false) | bool
 
 - block:
     # pgwatch setup
@@ -187,4 +190,4 @@
       enabled: true
       name: pgwatch
 
-  when: monitoring.pgwatch.enabled | d(False)
+  when: monitoring.pgwatch.enabled | d(false) | bool

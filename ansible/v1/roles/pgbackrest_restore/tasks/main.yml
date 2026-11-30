@@ -10,7 +10,7 @@
 - name: Check last completed backup label if any
   set_fact:
     last_restored_label: "{{ check_last_restored_label.stdout }}"
-  when: check_last_restored_label.stdout
+  when: check_last_restored_label.stdout | length > 0
 
 - name: Get backup label being restored
   ansible.builtin.shell: "pgbackrest --stanza={{ stanza_name }} --output=json info | jq -r '.[0].backup[-1].label'"

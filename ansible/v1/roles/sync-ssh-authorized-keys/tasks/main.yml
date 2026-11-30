@@ -48,6 +48,8 @@
       user: "{{ TARGET_USER }}"
       key: "{{ item }}"
     loop: "{{ source_user_key_lines }}"
-    when: item and item.startswith('ssh-rsa')
+    when:
+      - item | length > 0
+      - item.startswith('ssh-rsa')
 
-  when: source_user_keys.content | d('')
+  when: source_user_keys.content | d('') | length > 0

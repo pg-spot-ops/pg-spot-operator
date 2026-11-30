@@ -2,9 +2,9 @@
 - block:
   - name: Assert admin pass
     ansible.builtin.assert:
-      that: postgres.admin_password|d('')
+      that: postgres.admin_password | d('') | length > 0
       quiet: true
-    when: postgres.admin_user|d('')
+    when: postgres.admin_user | d('') | length > 0
 
   - name: Ensure postgres started
     ansible.builtin.service: name=postgresql state=started
@@ -35,9 +35,9 @@
           else non_su_roles_14 }}
       login_host: /var/run/postgresql
       login_port: "5432"
-    when: not postgres.admin_is_superuser|d(False)
+    when: not (postgres.admin_is_superuser | d(false) | bool)
 
-  when: postgres.admin_user | d('')
+  when: postgres.admin_user | d('') | length > 0
 
 - name: Create the "app" DB if requested
   become: true
@@ -63,7 +63,9 @@
       privs: ALL
       login_host: /var/run/postgresql
       login_port: "5432"
-    when: not postgres.admin_is_superuser|d(False) and item
+    when:
+      - not (postgres.admin_is_superuser | d(false) | bool)
+      - item | length > 0
     loop:
       - 'postgres'
       - "{{ postgres.app_db_name | d('') }}"
@@ -72,28 +74,28 @@
     become: yes
     become_user: postgres
     community.postgresql.postgresql_query:
-      db: "{{ item }}"
+      login_db: "{{ item }}"
       login_host: /var/run/postgresql
       login_port: "5432"
       query: "GRANT ALL ON SCHEMA PUBLIC TO {{ postgres.admin_user }}"
-    when: item
+    when: item | length > 0
     loop:
       - 'postgres'
       - "{{ postgres.app_db_name | d('') }}"
 
-  when: postgres.admin_user | d('')
+  when: postgres.admin_user | d('') | length > 0
 
 - name: Add user listed extensions to the default or app db
   become: true
   become_user: postgres
   community.postgresql.postgresql_ext:
-    db: "{{ postgres.app_db_name | d('') or 'postgres' }}"
+    login_db: "{{ postgres.app_db_name | d('') or 'postgres' }}"
     name: "{{ item }}"
     login_host: /var/run/postgresql
     login_port: "5432"
     cascade: true
   loop: "{{ postgres.extensions }}"
-  when: postgres.extensions | d([])
+  when: postgres.extensions | d([]) | length > 0
 
 - block:
   # https://github.com/pg-spot-ops/pg-spot-operator/issues/129
@@ -120,4 +122,6 @@
       group: postgres
       mode: "0600"
 
-  when: postgres.admin_user | d('') and postgres.admin_password | d('')
+  when:
+    - postgres.admin_user | d('') | length > 0
+    - postgres.admin_password | d('') | length > 0

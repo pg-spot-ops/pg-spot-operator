@@ -1,7 +1,7 @@
 - name: Show merged vars - top lvl
   debug:
     msg: "{{ item.name }}: {{ item.value }}"
-  when: item.value
+  when: item.value | string | length > 0
   loop:
     - { name: uuid, value: "{{ uuid | d('') }}"}
     - { name: instance_name, value: "{{ instance_name | d('') }}"}

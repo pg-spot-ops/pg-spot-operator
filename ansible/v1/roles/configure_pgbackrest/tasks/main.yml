@@ -48,17 +48,24 @@
   - name: Try read backup.cipher_password from backup.cipher_password_file if former not set
     set_fact:
       backup: "{{ backup | combine({'cipher_password': lookup('ansible.builtin.file', backup.cipher_password_file)}) }}"
-    when: backup.encryption|d(False) and not backup.cipher_password|d('') and backup.cipher_password_file|d('')
+    when:
+      - backup.encryption | d(false) | bool
+      - backup.cipher_password | d('') | length == 0
+      - backup.cipher_password_file | d('') | length > 0
 
   - name: Try read backup.s3_key from backup.s3_key_file if former not set
     set_fact:
       backup: "{{ backup | combine({'s3_key': lookup('ansible.builtin.file', backup.s3_key_file)}) }}"
-    when: not backup.s3_key|d('') and backup.s3_key_file|d('')
+    when:
+      - backup.s3_key | d('') | length == 0
+      - backup.s3_key_file | d('') | length > 0
 
   - name: Try read backup.s3_key_secret from backup.s3_key_secret_file if former not set
     set_fact:
       backup: "{{ backup | combine({'s3_key_secret': lookup('ansible.builtin.file', backup.s3_key_secret_file)}) }}"
-    when: not backup.s3_key_secret|d('') and backup.s3_key_secret_file|d('')
+    when:
+      - backup.s3_key_secret | d('') | length == 0
+      - backup.s3_key_secret_file | d('') | length > 0
 
   - name: Check we have a cipher-pass when backup_encryption set
     ansible.builtin.assert:

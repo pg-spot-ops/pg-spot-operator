@@ -4,22 +4,22 @@
     var: vm.storage_type|d('network')
 
 - name: Detect unmounted disks
-  debug:
+  ansible.builtin.debug:
     var: item
-  with_dict: "{{ ansible_devices }}"
+  with_dict: "{{ ansible_facts['devices'] }}"
   when:
     - not item.key.startswith('sr')
     - not item.key.startswith('dm')
     - not item.key.startswith('loop')
 
 - name: Var to hold unmounted disks
-  set_fact:
+  ansible.builtin.set_fact:
     devices_to_mount: []
 
 - name: Register unmounted disks if any
-  set_fact:
+  ansible.builtin.set_fact:
     devices_to_mount: '{{ devices_to_mount + [ item.key|replace("", "/dev/", 1) ] }}'
-  with_dict: "{{ ansible_devices }}"
+  with_dict: "{{ ansible_facts['devices'] }}"
   when:
     - not item.value.partitions
     - not item.key.startswith('sr')

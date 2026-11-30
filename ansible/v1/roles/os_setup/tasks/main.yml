@@ -3,8 +3,20 @@
   ansible.builtin.include_role:
     name: debops.debops.unattended_upgrades
   vars:
-    unattended_upgrades__enabled: os.unattended_security_upgrades|d(True)
-    unattended_upgrades__auto_reboot: True
+    unattended_upgrades__enabled: "{{ os.unattended_security_upgrades | d(true) | bool }}"
+    unattended_upgrades__periodic: "{{ os.unattended_security_upgrades | d(true) | bool }}"
+    unattended_upgrades__auto_reboot: true
+    ansible_local: >-
+      {{ ansible_facts.get('local', {})
+         | combine(
+             {'unattended_upgrades': {
+               'enabled': os.unattended_security_upgrades | d(true) | bool,
+               'periodic': os.unattended_security_upgrades | d(true) | bool,
+               'blacklist': [],
+               'origins': []
+             }},
+             recursive=true
+           ) }}
 
 - block:
 
@@ -35,7 +47,7 @@
       sysctl_set: true
     ignore_errors: true
 
-  when: os.kernel_tuning|d(True)
+  when: os.kernel_tuning | d(true) | bool
 
 # Disable Transparent Huge Pages, generally considered bad for databases that manage their own memory
 - name: Set up a SystemD unit
@@ -66,4 +78,4 @@
   - name: Make boot persistent
     ansible.builtin.raw: echo 'vm.nr_hugepages={{ postgres.config_lines.pg_spot_operator_shadow_os_huge_pages_needed }}' > /etc/sysctl.d/01-nr-hugepages.conf
 
-  when: postgres.config_lines.pg_spot_operator_shadow_os_huge_pages_needed | d(0)
+  when: postgres.config_lines.pg_spot_operator_shadow_os_huge_pages_needed | d(0) | int > 0

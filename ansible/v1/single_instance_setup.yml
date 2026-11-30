@@ -16,9 +16,9 @@
   
   roles:
     - role: show_merged_vars
-      when: verbose | d(False)
+      when: verbose | d(false) | bool
     - role: fail2ban
-      when: os.ssh_brute_force_protection | d(True)
+      when: os.ssh_brute_force_protection | d(true) | bool
     - role: mount_unattached_disks
     - role: install_os_pg_prereqs
     - role: install_os_extra_packages

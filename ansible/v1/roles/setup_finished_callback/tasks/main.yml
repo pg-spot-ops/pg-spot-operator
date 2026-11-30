@@ -11,5 +11,5 @@
       - "{{ connstr_private or 'postgresql://postgres@localhost:5432/postgres' }}"
       - "{{ connstr_public }}"
       - "{{ user_tags }}"
-  when: setup_finished_callback|d('')
+  when: setup_finished_callback | d('') | length > 0
   retries: 2
