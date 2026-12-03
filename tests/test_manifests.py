@@ -24,7 +24,7 @@ postgres:
     pg_stat_statements.max: 1000
     pg_stat_statements.track_utility: off
   pg_hba_lines:
-    - "hostssl all all 0.0.0.0/0 scram-sha-256"      
+    - "hostssl all all 0.0.0.0/0 scram-sha-256"
   initdb_opts:
     - data-checksums
     - "locale-provider: icu"
@@ -105,7 +105,7 @@ def test_parse_manifest():
 
 
 def test_parse_manifest_min_savings_pct():
-    manifest = f"""
+    manifest = """
 api_version: v1
 kind: pg_spot_operator_instance
 cloud: aws
@@ -123,6 +123,32 @@ vm:
             **{
                 **m.model_dump(),
                 "vm": {**m.vm.model_dump(), "min_savings_pct": 101},
+            }
+        )
+
+
+def test_parse_manifest_min_sps():
+    default_manifest = manifests.load_manifest_from_string(TEST_MANIFEST)
+    assert default_manifest.vm.min_sps == 0
+
+    manifest = """
+api_version: v1
+kind: pg_spot_operator_instance
+cloud: aws
+region: eu-west-1
+instance_name: hello
+vm:
+  min_sps: 7
+"""
+
+    m = manifests.load_manifest_from_string(manifest)
+
+    assert m.vm.min_sps == 7
+    with pytest.raises(ValueError):
+        manifests.InstanceManifest(
+            **{
+                **m.model_dump(),
+                "vm": {**m.vm.model_dump(), "min_sps": 11},
             }
         )
 

@@ -84,6 +84,7 @@ class SectionVm(BaseModel):
     detailed_monitoring: bool = False  # Has extra cost
     max_price: float = 0  # Hourly
     min_savings_pct: float = 0
+    min_sps: int = 0
     cpu_min: int = 0
     cpu_max: int = 0
     ram_min: int = 0
@@ -127,6 +128,12 @@ class SectionVm(BaseModel):
     def check_min_savings_pct(self) -> Self:
         if not (0 <= self.min_savings_pct <= 100):
             raise ValueError("min_savings_pct must be in range 0-100")
+        return self
+
+    @model_validator(mode="after")
+    def check_min_sps(self) -> Self:
+        if not (0 <= self.min_sps <= 10):
+            raise ValueError("min_sps must be in range 0-10")
         return self
 
 

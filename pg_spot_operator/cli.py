@@ -196,6 +196,9 @@ class ArgumentParser(Tap):
     min_savings_pct: float = float(
         os.getenv("MIN_SAVINGS_PCT", "0")
     )  # Minimum Spot discount percentage
+    min_sps: int = int(
+        os.getenv("MIN_SPS", "0")
+    )  # Minimum Spot placement score. 0 disables filtering
     cpu_min: int = int(os.getenv("CPU_MIN", "0"))
     cpu_max: int = int(os.getenv("CPU_MAX", "0"))
     allow_burstable: bool = str_to_bool(
@@ -391,6 +394,7 @@ def compile_manifest_from_cmdline_params(
     m.vm.cpu_arch = args.cpu_arch
     m.vm.max_price = args.max_price
     m.vm.min_savings_pct = args.min_savings_pct
+    m.vm.min_sps = args.min_sps
     m.vm.cpu_min = args.cpu_min
     m.vm.cpu_max = args.cpu_max
     m.vm.allow_burstable = args.allow_burstable
@@ -729,6 +733,11 @@ def check_cli_args_valid(args: ArgumentParser):
             "Invalid --min-savings-pct input, expecting a value between 0 and 100",
         )
         exit(1)
+    if not (0 <= args.min_sps <= 10):
+        logger.error(
+            "Invalid --min-sps input, expecting a value between 0 and 10",
+        )
+        exit(1)
     if (args.stop or args.resume or args.teardown) and not args.region:
         args.region = "auto"
 
@@ -807,6 +816,7 @@ def display_selected_skus_for_region(
             "$ On-Demand",
             "Discount (%)",
             "Evic. rate",
+            "SPS",
         ]
     ]
 
@@ -869,6 +879,7 @@ def display_selected_skus_for_region(
                     if i.eviction_rate_group_label
                     else "N/A"
                 ),
+                i.spot_placement_score or "N/A",
             ]
         )
 

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from statistics import mean
 
 import requests
-from botocore.exceptions import EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError
 
 from pg_spot_operator.cloud_impl.aws_cache import (
     get_aws_static_ondemand_pricing_info,
@@ -545,6 +545,64 @@ def filter_instance_types_by_min_savings_pct(
     ]
 
 
+@timed_cache(seconds=60)
+def get_spot_placement_score(instance_type: str, region: str) -> int:
+    client = get_client("ec2", region)
+    response = client.get_spot_placement_scores(
+        InstanceTypes=[instance_type],
+        RegionNames=[region],
+        TargetCapacity=1,
+    )
+    scores = [
+        score["Score"]
+        for score in response.get("SpotPlacementScores", [])
+        if score.get("Region") == region
+    ]
+    if not scores:
+        raise Exception(
+            f"No Spot placement score returned for {instance_type} in {region}"
+        )
+    return int(max(scores))
+
+
+def filter_instance_types_by_min_sps(
+    instance_types: list[InstanceTypeInfo], min_sps: int
+) -> list[InstanceTypeInfo]:
+    if min_sps == 0:
+        return instance_types
+
+    qualified_instances = []
+    for instance_type in instance_types:
+        try:
+            score = get_spot_placement_score(
+                instance_type.instance_type, instance_type.region
+            )
+        except ClientError as e:
+            if (
+                e.response.get("Error", {}).get("Code")
+                == "UnsupportedOperation"
+            ):
+                logger.debug(
+                    "Failed to resolve instance types from region %s: %s",
+                    instance_type.region,
+                    e,
+                )
+                return instance_types
+            raise
+        instance_type.spot_placement_score = score
+        if score >= min_sps:
+            qualified_instances.append(instance_type)
+        else:
+            logger.info(
+                "Excluding instance type %s in region %s due to Spot placement score %s below minimum %s",
+                instance_type.instance_type,
+                instance_type.region,
+                score,
+                min_sps,
+            )
+    return qualified_instances
+
+
 def resolve_hardware_requirements_to_instance_types(
     all_instances: list[InstanceTypeInfo],
     region: str,
@@ -567,6 +625,7 @@ def resolve_hardware_requirements_to_instance_types(
     instance_family: str = "",
     max_price: float = 0,
     min_savings_pct: float = 0,
+    min_sps: int = 0,
 ) -> list[InstanceTypeInfo]:
     """Returns a price-sorted list"""
     if not all_instances:
@@ -639,6 +698,12 @@ def resolve_hardware_requirements_to_instance_types(
         )
 
         return ondemand_price_sorted[:max_skus_to_get]
+
+    qualified_instances_cpu_sorted = filter_instance_types_by_min_sps(
+        qualified_instances_cpu_sorted, min_sps
+    )
+    if not qualified_instances_cpu_sorted:
+        return []
 
     instance_types_to_consider = [
         x.instance_type for x in qualified_instances_cpu_sorted

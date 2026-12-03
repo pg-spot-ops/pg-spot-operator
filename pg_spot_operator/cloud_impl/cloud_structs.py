@@ -18,6 +18,7 @@ class InstanceTypeInfo:
     monthly_ondemand_price: float = 0
     max_eviction_rate: float = 0
     eviction_rate_group_label: str = ""
+    spot_placement_score: int = 0
     cpu: int = 0
     ram_mb: int = 0
     instance_storage: int = 0

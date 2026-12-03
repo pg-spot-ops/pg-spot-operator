@@ -25,6 +25,7 @@ vm:
 #  instance_family: r(6|7)  # Regex to filter on the first part of instance type names, i.e. "r6g" part of "r6g.medium"
   instance_selection_strategy: balanced  # [ balanced | cheapest | eviction-rate ]
 #  min_savings_pct: 0  # Exclude Spot SKUs with a lower discount percentage
+#  min_sps: 0  # Minimum Spot placement score (1-10); 0 disables filtering
   storage_min: 100  # Required, as no auto-growth for now
   storage_type: local  # local | network. PS Using network volumes pins you to a specific AZ
   storage_speed_class: ssd  # hdd | ssd | nvme. For instance storage (storage_type=local)

@@ -158,6 +158,7 @@ def resolve_hardware_requirements_to_instance_types(
                     instance_family=m.vm.instance_family,
                     max_price=m.vm.max_price,
                     min_savings_pct=m.vm.min_savings_pct,
+                    min_sps=m.vm.min_sps,
                 )
             )
         except Exception as e:

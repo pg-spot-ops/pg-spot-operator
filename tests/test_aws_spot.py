@@ -1,7 +1,10 @@
 import datetime
+import logging
 import os
 import unittest
+from unittest.mock import MagicMock, patch
 
+from botocore.exceptions import ClientError
 from dateutil.tz import tzutc
 
 from pg_spot_operator.cloud_api import (
@@ -9,23 +12,24 @@ from pg_spot_operator.cloud_api import (
 )
 from pg_spot_operator.cloud_impl import aws_spot
 from pg_spot_operator.cloud_impl.aws_spot import (
-    get_current_hourly_spot_price_boto3,
-    get_current_hourly_ondemand_price,
+    attach_pricing_info_to_instance_type_info,
+    extract_instance_type_eviction_rates_from_public_eviction_info,
+    extract_memory_mb_from_aws_pricing_memory_string,
     filter_instance_types_by_hw_req,
-    resolve_instance_type_info,
+    filter_instance_types_by_min_savings_pct,
+    filter_instance_types_by_min_sps,
+    get_all_instance_types_from_aws_regional_pricing_info,
+    get_current_hourly_ondemand_price,
+    get_current_hourly_spot_price_boto3,
+    get_eviction_rate_brackets_from_public_eviction_info,
     get_ondemand_price_for_instance_type_from_aws_regional_pricing_info,
     get_spot_instance_types_with_price_from_s3_pricing_json,
-    extract_memory_mb_from_aws_pricing_memory_string,
-    get_all_instance_types_from_aws_regional_pricing_info,
-    get_eviction_rate_brackets_from_public_eviction_info,
-    extract_instance_type_eviction_rates_from_public_eviction_info,
-    attach_pricing_info_to_instance_type_info,
-    filter_instance_types_by_min_savings_pct,
+    resolve_instance_type_info,
 )
 from pg_spot_operator.cloud_impl.cloud_structs import InstanceTypeInfo
 from pg_spot_operator.constants import (
-    MF_SEC_VM_STORAGE_TYPE_LOCAL,
     CPU_ARCH_X86,
+    MF_SEC_VM_STORAGE_TYPE_LOCAL,
 )
 
 INSTANCE_LISTING = [
@@ -642,6 +646,110 @@ def test_filter_instances_by_min_savings_pct():
 
     assert [x.instance_type for x in filtered] == ["discounted", "boundary"]
     assert filter_instance_types_by_min_savings_pct(instances, 0) == instances
+
+
+def test_get_spot_placement_score():
+    client = MagicMock()
+    client.get_spot_placement_scores.side_effect = lambda **kwargs: {
+        "SpotPlacementScores": [
+            {"Region": kwargs["RegionNames"][0], "Score": 7},
+        ]
+    }
+
+    cache_clear = aws_spot.get_spot_placement_score.__wrapped__.cache_clear
+    cache_clear()
+    try:
+        with patch.object(aws_spot, "get_client", return_value=client):
+            score = aws_spot.get_spot_placement_score(
+                "m6idn.large", "eu-north-1"
+            )
+            cached_score = aws_spot.get_spot_placement_score(
+                "m6idn.large", "eu-north-1"
+            )
+            aws_spot.get_spot_placement_score("m7i.large", "eu-north-1")
+            aws_spot.get_spot_placement_score("m6idn.large", "eu-west-1")
+    finally:
+        cache_clear()
+
+    assert score == 7
+    assert cached_score == score
+    assert client.get_spot_placement_scores.call_count == 3
+    client.get_spot_placement_scores.assert_any_call(
+        InstanceTypes=["m6idn.large"],
+        RegionNames=["eu-north-1"],
+        TargetCapacity=1,
+    )
+
+
+def test_filter_instances_by_min_sps():
+    instances = [
+        InstanceTypeInfo(
+            instance_type="too-contested",
+            arch=CPU_ARCH_X86,
+            region="eu-north-1",
+        ),
+        InstanceTypeInfo(
+            instance_type="boundary",
+            arch=CPU_ARCH_X86,
+            region="eu-north-1",
+        ),
+        InstanceTypeInfo(
+            instance_type="well-placed",
+            arch=CPU_ARCH_X86,
+            region="eu-west-1",
+        ),
+    ]
+
+    with patch.object(
+        aws_spot,
+        "get_spot_placement_score",
+        side_effect={"too-contested": 1, "boundary": 4, "well-placed": 8}.get,
+    ) as get_score:
+        filtered = filter_instance_types_by_min_sps(instances, 4)
+
+    assert [x.instance_type for x in filtered] == ["boundary", "well-placed"]
+    assert [x.spot_placement_score for x in instances] == [1, 4, 8]
+    assert get_score.call_count == 3
+    assert filter_instance_types_by_min_sps(instances, 0) == instances
+
+    with patch.object(
+        aws_spot, "get_spot_placement_score", return_value=1
+    ) as get_score:
+        assert filter_instance_types_by_min_sps(instances, 1) == instances
+    assert get_score.call_count == 3
+    assert [x.spot_placement_score for x in instances] == [1, 1, 1]
+
+
+def test_filter_instances_by_min_sps_unsupported_region(caplog):
+    instances = [
+        InstanceTypeInfo(
+            instance_type="m6idn.large",
+            arch=CPU_ARCH_X86,
+            region="eu-south-1",
+        )
+    ]
+    error = ClientError(
+        {
+            "Error": {
+                "Code": "UnsupportedOperation",
+                "Message": "GetSpotPlacementScores is not supported",
+            }
+        },
+        "GetSpotPlacementScores",
+    )
+
+    with (
+        patch.object(aws_spot, "get_spot_placement_score", side_effect=error),
+        caplog.at_level(logging.DEBUG),
+    ):
+        filtered = filter_instance_types_by_min_sps(instances, 4)
+
+    assert filtered == instances
+    assert instances[0].spot_placement_score == 0
+    assert (
+        "Failed to resolve instance types from region eu-south-1: "
+        "An error occurred (UnsupportedOperation)" in caplog.text
+    )
 
 
 def test_get_avg_spot_price_from_pricing_history_data_by_sku_and_az():
